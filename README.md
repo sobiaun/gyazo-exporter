@@ -1,10 +1,6 @@
 # gyazo-exporter
 Simple Python tool for exporting and backing up Gyazo images
 
-**Download and back up your entire Gyazo library.**
-
-Gyazo Exporter is a lightweight Python utility designed to help you download, archive and preserve your Gyazo image collection. It automates bulk exports and keeps track of downloaded files, making it easier to maintain a local backup of your images.
-
 ---
 
 ## Features
