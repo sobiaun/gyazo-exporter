@@ -18,6 +18,7 @@ Clone the repository:
 git clone https://github.com/sobiaun/gyazo-exporter.git
 cd gyazo-exporter
 ```
+Alternatively, download the zip file in releases. 
 
 Run the exporter:
 
