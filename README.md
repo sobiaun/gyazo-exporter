@@ -1,148 +1,151 @@
-# gyazo-exporter
-Simple Python tool for exporting and backing up Gyazo images
+# Gyazo Exporter
 
----
+Back up your Gyazo library with a pure Python standard-library script. It supports resumable downloads, SHA-256 verification, and incremental manifest journaling.
 
-## Features
+## Requirements
 
-| Feature | Description |
-|---|---|
-| Bulk Downloads | Retrieve and download your Gyazo image library. |
-| Automatic Retries | Retry failed downloads caused by temporary network or server errors. |
-| Resumable Exports | Continue interrupted exports without downloading previously completed files again. |
-| Duplicate Prevention | Avoid processing the same Gyazo image ID more than once. |
-| SHA-256 Verification | Generate SHA-256 checksums for downloaded files. |
-| Metadata Tracking | Record image identifiers, timestamps and download information. |
-| Export Manifest | Maintain a CSV record of downloaded images and failed requests. |
-| Filename Sanitisation | Generate filesystem-safe filenames. |
-| Secure Authentication | Request your session cookie locally without storing it on disk. |
+- Python 3.10+
+- A Gyazo account and a valid `Gyazo_session` cookie
+- Internet access
 
-## Getting Started
+No `pip install` is needed.
 
-### Requirements
-
-- Python 3.10 or newer
-- An active Gyazo account
-- A valid Gyazo session cookie
-- Internet connection
-
-No additional Python packages are required.
-
-### Installation
+## Quick Start
 
 Clone the repository:
 
 ```bash
-git clone https://github.com/YOUR-USERNAME/gyazo-exporter.git
+git clone https://github.com/sobiaun/gyazo-exporter.git
 cd gyazo-exporter
 ```
 
-Alternatively, download the repository as a ZIP archive and extract it.
+Run the exporter:
 
-### Running the exporter
+**Linux / macOS**
 
-Start the program using Python:
-
-**Windows:**
-```powershell
-python .\gyazo_account_exporter.py
-```
-
-**Linux / macOS:**
 ```bash
-python3 gyazo_account_exporter.py
+python3 gyazo_exporter.py
 ```
 
-You will be prompted to enter your Gyazo session cookie. The input is hidden while typing.
+**Windows (PowerShell)**
 
-## Authentication
+```powershell
+python .\gyazo_exporter.py
+```
 
-Gyazo Exporter uses your `Gyazo_session` cookie to retrieve your image library.
+If `GYAZO_SESSION` is not set, the script prompts for the cookie using hidden terminal input.
 
-To obtain it:
+## Getting Your Session Cookie
 
-1. Sign in to [Gyazo](https://gyazo.com/).
-2. Open your browser's Developer Tools (`Ctrl + Shift + I`).
-3. Navigate to the **Application** tab.
-4. Open **Storage → Cookies → https://gyazo.com**.
-5. Locate the cookie named `Gyazo_session`.
-6. Copy its value and paste it into the exporter.
+This tool uses an unofficial internal Gyazo endpoint and your `Gyazo_session` cookie.
 
-> **Security warning:** Your session cookie is effectively an authentication credential. Never share it, publish it or commit it to a repository.
+1. Sign in to [Gyazo](https://gyazo.com/) in a desktop browser.
+2. Open Developer Tools (`Ctrl + Shift + I` on Windows/Linux).
+3. Open **Application** (Chromium) or **Storage** (Firefox).
+4. Open **Cookies** and select `https://gyazo.com`.
+5. Find and copy the value of `Gyazo_session`.
 
-## Export Structure
+You can enter the cookie at the hidden prompt, or set it as an environment variable.
 
-Downloaded images are automatically organised in a `Gyazo_Export` directory.
+**Linux / macOS**
+
+```bash
+export GYAZO_SESSION='your-session-cookie'
+python3 gyazo_exporter.py
+```
+
+**Windows (PowerShell)**
+
+```powershell
+$env:GYAZO_SESSION = 'your-session-cookie'
+python .\gyazo_exporter.py
+```
+
+Treat the cookie like a password. Do not share it or commit it to source control. Do not publish your exported images or `manifest.csv`; the manifest can contain private image identifiers, timestamps and URLs.
+
+## Options
+
+Example:
+
+```bash
+python3 gyazo_exporter.py --output ./Gyazo_Export --workers 3 --verify
+```
+
+| Flag | Default | Meaning |
+|---|---:|---|
+| `--output PATH` | `Gyazo_Export` | Output folder for images and manifest files. |
+| `--workers N` | `6` | Number of concurrent downloads (1–32). |
+| `--per-page N` | `100` | Number of images requested per API page (1–500). |
+| `--timeout SECONDS` | `45` | Request timeout in seconds (at least 1). |
+| `--retries N` | `4` | Retry attempts for transient errors (0 or greater). |
+| `--verify` | Off | Recalculate SHA-256 hashes before reusing existing files. |
+
+For the full command-line help:
+
+```bash
+python3 gyazo_exporter.py --help
+```
+
+## Files Created
+
+By default, the exporter writes to `Gyazo_Export/`:
 
 ```text
 Gyazo_Export/
-├── image1.png
-├── image2.jpg
-├── image3.png
-└── manifest.csv
+├── Gyazo_<image-id>.png
+├── Gyazo_<image-id>.jpg
+├── ...
+├── manifest.csv
+└── manifest.csv.journal
 ```
 
-### Export Manifest
+`manifest.csv` is written as UTF-8 with a BOM. It records:
 
-Every processed image is recorded in `manifest.csv`.
+- `image_id`
+- `filename`
+- `created_at`
+- `source_url`
+- `downloaded_bytes`
+- `sha256`
+- `quality_source`
+- `status`
+- `error`
 
-| Field | Description |
-|---|---|
-| `image_id` | Unique Gyazo image identifier |
-| `filename` | Name of the downloaded file |
-| `created_at` | Original upload timestamp, when available |
-| `source_url` | URL used to retrieve the image |
-| `downloaded_bytes` | Downloaded file size in bytes |
-| `sha256` | SHA-256 checksum |
-| `quality_source` | Source of the download URL |
-| `status` | Download status |
-| `error` | Error details, if applicable |
+During an export, progress is appended to `manifest.csv.journal` as UTF-8 without a BOM. This journal allows recorded progress to be recovered after an interruption. When an export completes successfully, the journal is merged into a sorted `manifest.csv` and removed.
 
-The manifest is updated throughout the export process, allowing completed downloads to be tracked if the program is interrupted.
+## Safety & Reliability
 
-## Reliability and Data Integrity
+- **Temporary downloads:** Image data is written to a `.part` file before being published.
+- **No-overwrite publishing:** Completed files are published with `os.link` (hard links), so an existing destination file is not overwritten. The temporary file and destination must be on the same filesystem, and the filesystem and permissions must support hard links. There is no copy fallback.
+- **URL checks:** Requests and redirects are restricted to HTTPS Gyazo hosts.
+- **Cookie handling:** The session cookie is sent only to the Gyazo image-list API, not with image download requests.
+- **Filename safety:** Filenames are sanitised, including handling Windows reserved device names.
+- **Retries:** Transient failures use backoff and respect `Retry-After` when provided.
+- **Integrity:** SHA-256 checksums are recorded and can be checked on resume with `--verify`.
 
-Gyazo Exporter includes several mechanisms to make large exports more manageable:
+## Exit Codes
 
-- Automatically retries requests that encounter temporary errors.
-- Preserves successfully downloaded files.
-- Records failed downloads for later investigation.
-- Skips previously completed images when resuming an export.
-- Generates SHA-256 checksums to help verify file integrity.
+| Code | Meaning |
+|---:|---|
+| `0` | Export finished with no failed or skipped items. |
+| `1` | Library fetch/general error, or export finished with failures or skipped items. |
+| `2` | Missing session cookie. |
+| `130` | Interrupted by the user (for example, `Ctrl + C`). |
 
-For important archives, keep an additional copy of your exported files.
+## Tests
 
-## Privacy and Security
+Run the offline test suite from the repository root:
 
-Your account credentials and personal images should remain under your control.
+```bash
+python3 -m unittest discover -s tests -v
+```
 
-Gyazo Exporter is designed with the following precautions:
+The tests do not require a Gyazo account, session cookie or network access.
 
-- Session cookies are requested through hidden terminal input.
-- Session cookies are not intentionally saved to disk.
-- Authentication cookies are only sent to Gyazo's image-list endpoint.
-- Image download requests do not include your session cookie.
-- Download URLs are restricted to HTTPS Gyazo domains.
-- Download filenames are sanitised before being written to disk.
+## Notes & License
 
-**Never upload your session cookie, personal image archive or export manifest to a public repository.**
+Gyazo Exporter is an unofficial community tool and is not affiliated with or endorsed by Gyazo. It relies on an undocumented internal endpoint and session cookie, which may change without notice. Rate limits, deleted or inaccessible images, and filesystems that do not support hard links can limit exports.
 
-## Limitations
+Only export images you are authorised to access. You are responsible for complying with applicable laws and Gyazo's terms of service.
 
-Gyazo Exporter currently relies on an undocumented internal Gyazo endpoint to retrieve image listings. Changes to Gyazo's infrastructure or API may affect compatibility.
-
-Original image quality is not guaranteed for every upload. The availability of original files depends on the URLs exposed by Gyazo.
-
-The exporter cannot recover images that are no longer accessible through Gyazo's services.
-
-## Disclaimer
-
-Gyazo Exporter is an independent, community-developed project. It is not affiliated with, endorsed by or officially supported by Gyazo.
-
-This software is intended for downloading and backing up images that you are authorised to access. Users are responsible for complying with applicable laws and Gyazo's terms of service.
-
-## License
-
-Released into the public domain under [The Unlicense](LICENSE).
-
-You are free to use, modify, distribute and commercialise this software, to the extent permitted by applicable law.
+See [`LICENSE`](LICENSE) for license terms.
